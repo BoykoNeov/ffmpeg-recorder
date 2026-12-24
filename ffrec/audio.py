@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 from collections import namedtuple
-from ctypes import (POINTER, WINFUNCTYPE, Structure, byref, c_int, c_int64, c_long, c_uint16,
+from ctypes import (POINTER, WINFUNCTYPE, Structure, byref, c_float, c_int, c_int64, c_long, c_uint16,
                     c_uint32, c_uint64, c_void_p, c_wchar_p)
 
 FRAME_BYTES = 8  # stereo, 32-bit float
@@ -48,6 +48,7 @@ class PropVariant(Structure):
 CLSID_ENUMERATOR = GUID("BCDE0395-E52F-467C-8E3D-C4579291692E")
 IID_ENUMERATOR = GUID("A95664D2-9614-4F35-A746-DE8DB63617E6")
 IID_AUDIO_CLIENT = GUID("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2")
+IID_VOLUME = GUID("5CDF2C82-841E-4546-9722-0CF74078229A")
 IID_CAPTURE_CLIENT = GUID("C8ADBD64-E71E-48A0-A4DE-185C395CD317")
 FRIENDLY_NAME = PropertyKey(GUID("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14)
 
@@ -179,6 +180,18 @@ def native_format(device_id):
         result = fmt.rate, fmt.channels
         ole32.CoTaskMemFree(pointer)
         return result
+
+
+def volume(device_id):
+    """The device's Windows volume in percent; 0 if muted."""
+    with ComThread(), _enumerator() as enum, Com() as device, Com() as control:
+        enum.call(5, "GetDevice", [c_wchar_p, c_void_p], device_id, byref(device.ptr))
+        device.call(3, "Activate", [c_void_p, c_uint32, c_void_p, c_void_p], byref(IID_VOLUME),
+                    23, None, byref(control.ptr))
+        level, muted = c_float(), c_int()
+        control.call(9, "GetMasterVolumeLevelScalar", [c_void_p], byref(level))
+        control.call(15, "GetMute", [c_void_p], byref(muted))
+        return 0 if muted.value else round(level.value * 100)
 
 
 class Source(threading.Thread):

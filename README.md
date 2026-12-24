@@ -80,7 +80,9 @@ The original is not changed, and there is no loss of quality.
 ## Good to know
 
 - Sound is written to disk continuously. If the app crashes, ffmpeg still completes the file.
-- Muted or very quiet speakers: some devices record less, or nothing, when Windows is muted.
+- With many sound cards, the Windows volume of the speakers also changes how loud **Computer
+  sound** is recorded. Keep it at 50% or more, or use **Volume boost**. Turn down the headphones or
+  the speakers themselves if it is too loud.
 - Protected streams may record as silence.
 - Opus always uses 48 kHz. WAV files over 4 GB are saved as RF64, which some older players cannot
   open.

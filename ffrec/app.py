@@ -166,6 +166,7 @@ class App:
         self.parts = []
         self.auto_name = None
         self.quiet_since = None
+        self.volume_hint = ""
         self.level = -90.0
         self.closing = False
         self.awake = False
@@ -511,6 +512,19 @@ class App:
                        encoder and (lambda part: encoder(part, rate, len(chosen) > 1, mono)),
                        **options)
         rec.open_sources()
+        # With many sound cards the Windows volume also changes what is recorded. Others ignore
+        # it, and there is no way to ask, so this can only be a hint.
+        self.volume_hint = ""
+        for device in chosen:
+            if device.loopback:
+                try:
+                    percent = audio.volume(device.id)
+                except audio.AudioError:
+                    continue
+                if percent < 50:
+                    self.volume_hint = "\nThe volume of %s is %s, so the recording may be " \
+                        "quiet. Watch the level." % (
+                            device.name, "%d%%" % percent if percent else "muted or 0")
         return rec
 
     def toggle_monitor(self):
@@ -524,7 +538,7 @@ class App:
             return self.complain(str(e))
         self.monitor.start()
         self.check_btn.configure(text="Stop check")
-        self.status.set("Checking the level only. Nothing is being saved.")
+        self.status.set("Checking the level only. Nothing is being saved." + self.volume_hint)
 
     def stop_monitor(self):
         if self.monitor:
@@ -767,7 +781,8 @@ class App:
             message = "No sound is coming in. Still recording - check the source if you " \
                       "expected audio."
         else:
-            message = "Recording to " + (self.parts[-1] if self.parts else self.output.get())
+            message = "Recording to " + (self.parts[-1] if self.parts else self.output.get()) \
+                + self.volume_hint
         self.status.set(message)
         if rec.done.is_set():
             self.finish()
