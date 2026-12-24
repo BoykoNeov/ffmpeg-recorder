@@ -7,6 +7,7 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
@@ -486,6 +487,9 @@ class App:
         names = list(self.devices)
         self.box1.configure(values=names)
         self.box2.configure(values=[NOTHING] + names)
+        old = "Input: " + self.device.get()  # version 1 saved the plain name
+        if old in names:
+            self.device.set(old)
         if self.device.get() not in names and not self.rec:
             self.device.set(names[0] if names else "")
         if self.device2.get() not in names and not self.rec:
@@ -880,6 +884,8 @@ class App:
     def load_trim(self, path):
         if not self.ready():
             return
+        self.tabs.select(2)
+        self.root.update_idletasks()  # the picture's size is only known once the tab is shown
         self.trim_file.set(path)
         self.trim_duration, self.wave_image = None, None
         self.wave.delete("all")
@@ -1019,7 +1025,38 @@ class App:
         self.root.destroy()
 
 
+def self_test(folder):
+    """Record 3 seconds from every device and write report.txt. Helps with problem reports."""
+    os.makedirs(folder, exist_ok=True)
+    exe = ffmpeg.find_ffmpeg()
+    lines = ["%s %s, %d-bit" % (APP, __version__, ctypes.sizeof(ctypes.c_void_p) * 8),
+             "ffmpeg: %s" % ("found" if exe else "not found")]
+    tray = Tray(APP)
+    tray.start()
+    tray.ready.wait(5)
+    lines.append("tray: %s" % tray.visible)
+    for n, device in enumerate(audio.list_devices(), 1):
+        try:
+            rate, channels = audio.native_format(device.id)
+            path = os.path.join(folder, "test %d.mp3" % n)
+            rec = Recorder([audio.Source(device, rate)], rate, limit=3, open_encoder=lambda part:
+                           ffmpeg.Encoder(exe, rate, ffmpeg.Quality().args(), path))
+            rec.open_sources()
+            rec.start()
+            rec.done.wait(15)
+            result = rec.error or "ok, %.2f s, level %.0f dB" % (
+                ffmpeg.duration(exe, path) or 0, rec.take_peak() or 0)
+        except Exception as e:
+            result = "failed: %s" % e
+        lines.append("%s: %s" % (device_label(device), result))
+    tray.close()
+    with open(os.path.join(folder, "report.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--self-test":
+        return self_test(sys.argv[2])
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FFmpegRecorder")

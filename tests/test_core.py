@@ -7,9 +7,10 @@ import threading
 import time
 import unittest
 from array import array
+from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ffrec import audio, engine, ffmpeg  # noqa: E402
+from ffrec import app, audio, engine, ffmpeg, winshell  # noqa: E402
 
 RATE = 8000
 FFMPEG = ffmpeg.find_ffmpeg()
@@ -145,6 +146,30 @@ class EngineTest(unittest.TestCase):
         source.error = "in use"
         with self.assertRaisesRegex(OSError, "in use"):
             engine.Recorder([source], RATE).open_sources()
+
+
+class SmallPartsTest(unittest.TestCase):
+    def test_times(self):
+        for text, seconds in (("", None), ("90", 5400), ("1:30", 5400), ("0:00:30", 30)):
+            self.assertEqual(app.parse_length(text), seconds)
+        for text in ("abc", "0", "1:99", "-5"):
+            self.assertRaises(ValueError, app.parse_length, text)
+        self.assertEqual(app.parse_position("1:15.5"), 75.5)
+        self.assertEqual(app.show_position(3675.5), "1:01:15.5")
+
+    def test_start_time_is_the_next_one(self):
+        now = datetime(2026, 12, 31, 21, 30)
+        self.assertEqual(app.parse_start("22:00", now), datetime(2026, 12, 31, 22, 0))
+        self.assertEqual(app.parse_start("20:00", now), datetime(2027, 1, 1, 20, 0))
+        self.assertRaises(ValueError, app.parse_start, "25:00", now)
+
+    def test_hidden_window_opens_and_closes(self):
+        tray = winshell.Tray("test")
+        tray.start()
+        self.assertTrue(tray.ready.wait(5))
+        self.assertTrue(tray.hwnd)
+        tray.close()
+        self.assertFalse(tray.is_alive())
 
 
 class GapTest(unittest.TestCase):

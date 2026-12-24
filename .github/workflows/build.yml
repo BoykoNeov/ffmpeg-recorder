@@ -1,0 +1,34 @@
+name: Build
+on:
+  push:
+    branches: [main, v2]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python: ["3.8", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: choco install ffmpeg -y --no-progress
+      - run: python -W ignore tests/test_core.py
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --windowed --name FFmpegRecorder --icon assets/app.ico --add-data "assets;assets" recorder.pyw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FFmpegRecorder
+          path: dist/FFmpegRecorder.exe
